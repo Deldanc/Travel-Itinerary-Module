@@ -1,36 +1,56 @@
-from uuid import uuid4
+from __future__ import annotations
 
-from fastapi import APIRouter
+from typing import Optional
 
-from app.schemas.ai import AIJobRead, AIJobStatus, ItineraryGenerationRequest, LeadExtractionRequest, LeadExtractionResult
+from fastapi import APIRouter, Depends
+from sqlalchemy.orm import Session
+
+from app.api.v1.auth import optional_current_user
+from app.api.v1.itineraries import get_itinerary_or_404, itinerary_to_read
+from app.db.session import get_db
+from app.models.lead import User
+from app.schemas.ai import (
+    CopilotChatRequest,
+    CopilotChatResponse,
+    ItineraryGenerationRead,
+    ItineraryGenerationRequest,
+    LeadExtractionRequest,
+    LeadExtractionResult,
+    LeadParseCreateRead,
+)
+from app.services.ai_copilot import ask_copilot
+from app.services.ai_leads import parse_and_create_lead, parse_lead_message
+from app.services.ai_itineraries import generate_and_store_itinerary
 
 router = APIRouter()
 
 
 @router.post("/leads/extract", response_model=LeadExtractionResult)
 def extract_lead(payload: LeadExtractionRequest) -> LeadExtractionResult:
-    text = payload.message.lower()
-    destination = None
-    for candidate in ["bali", "dubai", "switzerland", "thailand", "singapore", "maldives"]:
-        if candidate in text:
-            destination = candidate.title()
-            break
-
-    return LeadExtractionResult(
-        destination=destination,
-        traveler_count=2 if "couple" in text else None,
-        confidence=0.42 if destination else 0.15,
-    )
+    return parse_lead_message(payload)
 
 
-@router.post("/itineraries/generate", response_model=AIJobRead)
-def generate_itinerary(payload: ItineraryGenerationRequest) -> AIJobRead:
-    return AIJobRead(
-        id=uuid4(),
-        status=AIJobStatus.queued,
-        result={
-            "message": "Itinerary generation job queued.",
-            "destination": payload.destination,
-            "travel_style": payload.travel_style,
-        },
+@router.post("/leads/parse-and-create", response_model=LeadParseCreateRead)
+def create_lead_from_message(payload: LeadExtractionRequest, db: Session = Depends(get_db)) -> LeadParseCreateRead:
+    extracted, lead = parse_and_create_lead(db, payload)
+    return LeadParseCreateRead(extracted=extracted, lead=lead)
+
+
+@router.post("/chat", response_model=CopilotChatResponse)
+def chat_with_copilot(payload: CopilotChatRequest, user: Optional[User] = Depends(optional_current_user)) -> CopilotChatResponse:
+    answer, model = ask_copilot(payload.message, user)
+    return CopilotChatResponse(answer=answer, model=model)
+
+
+@router.post("/itineraries/generate", response_model=ItineraryGenerationRead)
+def generate_itinerary(
+    payload: ItineraryGenerationRequest,
+    db: Session = Depends(get_db),
+    user: Optional[User] = Depends(optional_current_user),
+) -> ItineraryGenerationRead:
+    itinerary, model = generate_and_store_itinerary(db, payload, agency_id=user.agency_id if user else None)
+    persisted = get_itinerary_or_404(db, itinerary.id, agency_id=itinerary.agency_id)
+    return ItineraryGenerationRead(
+        model=model,
+        itinerary=itinerary_to_read(persisted),
     )

@@ -1,8 +1,4 @@
-type Lead = {
-  name: string;
-  destination: string;
-  value: string;
-};
+import type { Lead } from "@/lib/leads";
 
 type PipelineColumnProps = {
   title: string;
@@ -18,10 +14,12 @@ export function PipelineColumn({ title, leads }: PipelineColumnProps) {
       </div>
       <div className="space-y-2">
         {leads.map((lead) => (
-          <article key={lead.name} className="rounded-md border border-border bg-card p-3">
-            <div className="font-medium">{lead.name}</div>
-            <div className="mt-1 text-sm text-muted-foreground">{lead.destination}</div>
-            <div className="mt-3 text-sm font-medium">{lead.value}</div>
+          <article key={lead.id} className="rounded-md border border-border bg-card p-3">
+            <div className="font-medium">{lead.full_name}</div>
+            <div className="mt-1 text-sm text-muted-foreground">{lead.destination ?? "Destination pending"}</div>
+            <div className="mt-3 text-sm font-medium">
+              {lead.budget_amount ? `${lead.budget_currency} ${lead.budget_amount}` : "Budget pending"}
+            </div>
           </article>
         ))}
       </div>

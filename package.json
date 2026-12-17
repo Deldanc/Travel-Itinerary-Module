@@ -1,0 +1,15 @@
+{
+  "name": "voyageos",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/web"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace @voyageos/web",
+    "build": "npm run build --workspace @voyageos/web",
+    "start": "npm run start --workspace @voyageos/web",
+    "lint": "npm run lint --workspace @voyageos/web",
+    "typecheck": "npm run typecheck --workspace @voyageos/web"
+  }
+}
